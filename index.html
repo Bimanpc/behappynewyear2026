@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <title>ΕΦΑΡΜΟΓΗ ΠΟΜΠΟΥ & ΔΕΚΤΗ – Stop & Wait</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+    h1, h2 {
+      text-align: center;
+    }
+    .container {
+      display: flex;
+      gap: 20px;
+      justify-content: space-between;
+      margin-top: 20px;
+    }
+    .panel {
+      flex: 1;
+      background: #fff;
+      border-radius: 8px;
+      padding: 15px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.15);
+    }
+    .panel h2 {
+      margin-top: 0;
+      font-size: 1.1rem;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 5px;
+    }
+    label {
+      font-weight: bold;
+      display: block;
+      margin-top: 8px;
+      margin-bottom: 4px;
+    }
+    textarea, input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      resize: vertical;
+      font-family: Consolas, monospace;
+    }
+    textarea {
+      min-height: 60px;
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 6px 10px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #eee;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #ddd;
+    }
+    .status {
+      margin-top: 10px;
+      padding: 8px;
+      background: #fafafa;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+      min-height: 40px;
+      font-size: 0.9rem;
+      white-space: pre-line;
+    }
+    .timeline {
+      margin-top: 20px;
+      background: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.15);
+      font-size: 0.9rem;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .timeline-entry {
+      margin-bottom: 4px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      color: #fff;
+      margin-right: 4px;
+    }
+    .b-sender { background: #1976d2; }
+    .b-receiver { background: #388e3c; }
+    .b-channel { background: #f57c00; }
+    .b-llm { background: #7b1fa2; }
+    .small {
+      font-size: 0.8rem;
+      color: #555;
+    }
+    .frame-list {
+      font-family: Consolas, monospace;
+      font-size: 0.9rem;
+    }
+    .inline-label {
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>ΕΦΑΡΜΟΓΗ ΠΟΜΠΟΥ &amp; ΔΕΚΤΗ</h1>
+  <p style="text-align:center;">
+    Μοντέλο Stop-and-Wait: ο πομπός στέλνει ένα πλαίσιο, περιμένει επιβεβαίωση (ACK) πριν συνεχίσει.
+  </p>
+
+  <div class="container">
+    <!-- ΠΟΜΠΟΣ -->
+    <div class="panel">
+      <h2>Πομπός</h2>
+
+      <label for="inputData">Δεδομένα προς αποστολή:</label>
+      <textarea id="inputData" placeholder="Πληκτρολόγησε εδώ τα δεδομένα..."></textarea>
+
+      <label for="frameSize">Μέγεθος πλαισίου (χαρακτήρες):</label>
+      <input type="text" id="frameSize" value="8" />
+
+      <div class="controls">
+        <button id="btnSegment">Τεμαχισμός σε πλαίσια</button>
+        <button id="btnSendAll">Αποστολή όλων (Stop-and-Wait)</button>
+        <button id="btnReset">Επαναφορά</button>
+      </div>
+
+      <label>Πλαίσια που θα σταλούν:</label>
+      <div id="framesView" class="status frame-list"></div>
+
+      <label>Κατάσταση πομπού:</label>
+      <div id="senderStatus" class="status"></div>
+    </div>
+
+    <!-- ΔΕΚΤΗΣ + LLM -->
+    <div class="panel">
+      <h2>Δέκτης &amp; Επεξήγηση LLM</h2>
+
+      <label>Δεδομένα που παραλήφθηκαν:</label>
+      <div id="receivedData" class="status"></div>
+
+      <label>Κατάσταση δέκτη:</label>
+      <div id="receiverStatus" class="status"></div>
+
+      <label for="llmExplain">Περίληψη / επεξήγηση από LLM (τοπική προσομοίωση):</label>
+      <div class="controls">
+        <button id="btnLLMExplain">Παραγωγή περιγραφής</button>
+      </div>
+      <div id="llmOutput" class="status"></div>
+
+      <p class="small">
+        Σημείωση: Το “LLM” εδώ είναι απλή τοπική προσομοίωση λογικής
+        (δεν γίνεται κλήση σε πραγματικό μοντέλο).
+      </p>
+    </div>
+  </div>
+
+  <!-- ΧΡΟΝΟΛΟΓΙΟ / "ΚΑΝΑΛΙ" -->
+  <div class="timeline" id="timeline">
+    <div class="timeline-entry small">
+      <span class="badge b-channel">Κανάλι</span>
+      Έναρξη προσομοίωσης πομπού–δέκτη με πρωτόκολλο Stop-and-Wait.
+    </div>
+  </div>
+
+  <script>
+    // ---- Κατάσταση προσομοίωσης ----
+    let frames = [];          // λίστα πλαισίων [ { id, data } ]
+    let currentFrameIndex = 0;
+    let sending = false;
+    let ackPending = false;
+    let receivedBuffer = "";
+
+    const inputDataEl = document.getElementById("inputData");
+    const frameSizeEl = document.getElementById("frameSize");
+    const framesViewEl = document.getElementById("framesView");
+    const senderStatusEl = document.getElementById("senderStatus");
+    const receiverStatusEl = document.getElementById("receiverStatus");
+    const receivedDataEl = document.getElementById("receivedData");
+    const timelineEl = document.getElementById("timeline");
+    const llmOutputEl = document.getElementById("llmOutput");
+
+    const btnSegment = document.getElementById("btnSegment");
+    const btnSendAll = document.getElementById("btnSendAll");
+    const btnReset = document.getElementById("btnReset");
+    const btnLLMExplain = document.getElementById("btnLLMExplain");
+
+    // ---- Βοηθητικές συναρτήσεις ----
+    function logTimeline(type, text) {
+      const div = document.createElement("div");
+      div.className = "timeline-entry";
+      const badge = document.createElement("span");
+      badge.className = "badge " + (
+        type === "sender" ? "b-sender" :
+        type === "receiver" ? "b-receiver" :
+        type === "llm" ? "b-llm" : "b-channel"
+      );
+      badge.textContent =
+        type === "sender" ? "Πομπός" :
+        type === "receiver" ? "Δέκτης" :
+        type === "llm" ? "LLM" : "Κανάλι";
+      div.appendChild(badge);
+      div.appendChild(document.createTextNode(" " + text));
+      timelineEl.appendChild(div);
+      timelineEl.scrollTop = timelineEl.scrollHeight;
+    }
+
+    function renderFrames() {
+      if (!frames.length) {
+        framesViewEl.textContent = "Δεν υπάρχουν πλαίσια. Πάτησε «Τεμαχισμός σε πλαίσια».";
+        return;
+      }
+      let lines = frames.map(f => {
+        return "Πλαίσιο " + f.id + ": \"" + f.data + "\"";
+      });
+      framesViewEl.textContent = lines.join("\n");
+    }
+
+    function resetSimulation() {
+      frames = [];
+      currentFrameIndex = 0;
+      sending = false;
+      ackPending = false;
+      receivedBuffer = "";
+      framesViewEl.textContent = "";
+      senderStatusEl.textContent = "";
+      receiverStatusEl.textContent = "";
+      receivedDataEl.textContent = "";
+      llmOutputEl.textContent = "";
+      timelineEl.innerHTML = "";
+      logTimeline("channel", "Επαναφορά προσομοίωσης. Έτοιμοι για νέα μετάδοση.");
+    }
+
+    // ---- Logika Stop-and-Wait ----
+    function segmentData() {
+      const data = inputDataEl.value || "";
+      const frameSize = parseInt(frameSizeEl.value, 10);
+
+      if (!data.length) {
+        alert("Πληκτρολόγησε κάποια δεδομένα.");
+        return;
+      }
+      if (isNaN(frameSize) || frameSize <= 0) {
+        alert("Το μέγεθος πλαισίου πρέπει να είναι θετικός αριθμός.");
+        return;
+      }
+
+      frames = [];
+      let i = 0;
+      let frameId = 0;
+      while (i < data.length) {
+        const chunk = data.substring(i, i + frameSize);
+        frames.push({ id: frameId, data: chunk });
+        frameId++;
+        i += frameSize;
+      }
+
+      currentFrameIndex = 0;
+      sending = false;
+      ackPending = false;
+      receivedBuffer = "";
+      receivedDataEl.textContent = "";
+      senderStatusEl.textContent = "Έτοιμος να στείλω " + frames.length + " πλαίσια.";
+      receiverStatusEl.textContent = "Περιμένω πλαίσια.";
+      logTimeline("sender", "Τεμαχισμός δεδομένων σε " + frames.length + " πλαίσια.");
+      renderFrames();
+    }
+
+    function sendAllFramesStopAndWait() {
+      if (!frames.length) {
+        alert("Δεν υπάρχουν πλαίσια. Κάνε πρώτα τεμαχισμό.");
+        return;
+      }
+      if (sending) {
+        alert("Η αποστολή είναι ήδη σε εξέλιξη.");
+        return;
+      }
+      sending = true;
+      ackPending = false;
+      senderStatusEl.textContent = "Ξεκινά η αποστολή με Stop-and-Wait...";
+      logTimeline("sender", "Έναρξη αποστολής πλαισίων (Stop-and-Wait).");
+      currentFrameIndex = 0;
+      sendNextFrame();
+    }
+
+    function sendNextFrame() {
+      if (!sending) return;
+
+      if (currentFrameIndex >= frames.length) {
+        senderStatusEl.textContent = "Όλα τα πλαίσια στάλθηκαν και επιβεβαιώθηκαν.";
+        logTimeline("sender", "Ο πομπός ολοκλήρωσε την αποστολή όλων των πλαισίων.");
+        sending = false;
+        return;
+      }
+
+      const frame = frames[currentFrameIndex];
+      ackPending = true;
+
+      senderStatusEl.textContent =
+        "Αποστολή πλαισίου " + frame.id + " και αναμονή για ACK...";
+      logTimeline("sender", "Στέλνω πλαίσιο " + frame.id + " μέσω του καναλιού.");
+
+      // Προσομοίωση καθυστέρησης καναλιού
+      setTimeout(() => {
+        receiveFrame(frame);
+      }, 700);
+    }
+
+    function receiveFrame(frame) {
+      receiverStatusEl.textContent =
+        "Έλαβα πλαίσιο " + frame.id + " με δεδομένα: \"" + frame.data + "\".";
+      logTimeline("receiver", "Παρέλαβα πλαίσιο " + frame.id + ". Αποστολή ACK...");
+
+      // Δέκτης προσθέτει τα δεδομένα στο buffer
+      receivedBuffer += frame.data;
+      receivedDataEl.textContent = receivedBuffer;
+
+      // Προσομοίωση αποστολής ACK
+      setTimeout(() => {
+        receiveAck(frame.id);
+      }, 500);
+    }
+
+    function receiveAck(frameId) {
+      if (!ackPending) return;
+
+      ackPending = false;
+      senderStatusEl.textContent =
+        "Ελήφθη ACK για πλαίσιο " + frameId + ". Προετοιμασία για το επόμενο...";
+      logTimeline("sender", "Παρέλαβα ACK για πλαίσιο " + frameId + ".");
+
+      currentFrameIndex++;
+      setTimeout(() => {
+        sendNextFrame();
+      }, 600);
+    }
+
+    // ---- "LLM" Τοπική επεξήγηση ----
+    function simulateLLMExplanation() {
+      if (!frames.length) {
+        llmOutputEl.textContent =
+          "Δεν υπάρχουν πλαίσια. Κάνε πρώτα τεμαχισμό και αποστολή.";
+        return;
+      }
+
+      const totalFrames = frames.length;
+      const totalChars = frames.reduce((sum, f) => sum + f.data.length, 0);
+      const largeFramesHint = totalFrames <= 5
+        ? "Τα δεδομένα έχουν τεμαχιστεί σε λίγα και σχετικά μεγάλα πλαίσια, " +
+          "που ταιριάζει καλά με το Stop-and-Wait."
+        : "Ο αριθμός των πλαισίων είναι μεγαλύτερος, άρα η αναμονή ACK " +
+          "για κάθε πλαίσιο αυξάνει την καθυστέρηση.";
+
+      const allReceived = (currentFrameIndex >= totalFrames && receivedBuffer.length === totalChars);
+
+      let reliabilityText = allReceived
+        ? "Όλα τα πλαίσια φαίνεται να έχουν σταλεί και επιβεβαιωθεί χωρίς απώλειες."
+        : "Η προσομοίωση δεν έχει ολοκληρωθεί ακόμη ή κάποια πλαίσια δεν έχουν επιβεβαιωθεί.";
+
+      const explanation =
+        "ΠΕΡΙΛΗΨΗ ΜΕΤΑΔΟΣΗΣ:\n" +
+        "- Πλαίσια που δημιουργήθηκαν: " + totalFrames + "\n" +
+        "- Συνολικό μήκος δεδομένων: " + totalChars + " χαρακτήρες\n" +
+        "- Επαναληπτικό πρωτόκολλο: Stop-and-Wait ARQ\n\n" +
+        "ΑΝΑΛΥΣΗ ΑΠΟΔΟΣΗΣ:\n" +
+        largeFramesHint + "\n\n" +
+        "ΑΞΙΟΠΙΣΤΙΑ:\n" +
+        reliabilityText + "\n\n" +
+        "ΣΥΜΠΕΡΑΣΜΑ:\n" +
+        "Το συγκεκριμένο πρωτόκολλο λειτουργεί ικανοποιητικά όταν τα δεδομένα " +
+        "τεμαχίζονται σε λίγα και αρκετά μεγάλα πλαίσια, καθώς ο χρόνος αναμονής " +
+        "για κάθε ACK δεν επιβαρύνει υπερβολικά την συνολική μετάδοση.";
+
+      llmOutputEl.textContent = explanation;
+      logTimeline("llm", "Παράχθηκε επεξήγηση για τη συμπεριφορά του Stop-and-Wait.");
+    }
+
+    // ---- Event listeners ----
+    btnSegment.addEventListener("click", segmentData);
+    btnSendAll.addEventListener("click", sendAllFramesStopAndWait);
+    btnReset.addEventListener("click", resetSimulation);
+    btnLLMExplain.addEventListener("click", simulateLLMExplanation);
+  </script>
+</body>
+</html>
